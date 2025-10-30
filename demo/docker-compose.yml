@@ -1,0 +1,88 @@
+services:
+  # SSH Server with OpenSSH
+  ssh-server:
+    image: lscr.io/linuxserver/openssh-server:latest
+    container_name: ssh-server-demo
+    environment:
+      - PUBLIC_KEY_FILE=/ssh/id_ed25519.pub
+      - PASSWORD_ACCESS=true
+      - USER_PASSWORD=password
+      - SUDO_ACCESS=true
+      - USER_NAME=nirving
+      - PUID=1000
+      - PGID=1000
+      - TZ=Etc/UTC
+    ports:
+      - "2222:2222"
+    volumes:
+      - ./:/ssh
+      - ssh-logs:/app/logs  # Shared volume for logs at /app/logs
+    networks:
+      - demo-network
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "nc", "-z", "localhost", "2222"]
+      interval: 5s
+      timeout: 3s
+      retries: 3
+      start_period: 10s
+
+  # Log Generator (writes to SSH server's filesystem via shared volume)
+  log-generator:
+    image: alpine:latest
+    container_name: log-generator-demo
+    depends_on:
+      ssh-server:
+        condition: service_healthy
+    volumes:
+      - ssh-logs:/app/logs  # Same volume as SSH server at /app/logs
+    networks:
+      - demo-network
+    restart: unless-stopped
+    command:
+      - /bin/sh
+      - -c
+      - |
+        # Wait for SSH server to initialize
+        sleep 15
+        mkdir -p /app/logs
+        echo "Log generator started at $$(date)"
+        
+        # Generate app logs every 10 seconds
+        while true; do 
+          echo "Your message here" | while IFS= read -r line; do 
+            printf '%s %s\n' "$$(date '+%Y-%m-%d %H:%M:%S')" "$$line"
+          done >> /app/logs/app.log
+          sleep 10
+        done &
+        
+        # Generate error logs every 5 seconds
+        while true; do 
+          echo "ERROR!" | while IFS= read -r line; do 
+            printf '%s %s\n' "$$(date '+%Y-%m-%d %H:%M:%S')" "$$line"
+          done >> /app/logs/error.log
+          sleep 5
+        done
+
+  # FluentBit SSH Tailer
+  fluentbit:
+    image: fluentbit-ssh-tailer:latest
+    container_name: fluentbit-ssh-tailer-demo
+    depends_on:
+      ssh-server:
+        condition: service_healthy
+    volumes:
+      - ./state:/state
+      - ./:/ssh
+      - ./fluent-bit.conf:/fluent-bit/etc/fluent-bit.conf
+      - ./output:/mnt/logs  # Output logs directory
+    networks:
+      - demo-network
+    restart: unless-stopped
+
+networks:
+  demo-network:
+    driver: bridge
+
+volumes:
+  ssh-logs:  # Shared volume for SSH server and log generator

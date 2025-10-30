@@ -1,0 +1,183 @@
+[SERVICE]
+    Flush        1
+    Daemon       Off
+    Log_Level    info
+    Parsers_File parsers.conf
+    Plugins_File plugins.conf
+    HTTP_Server  Off
+    HTTP_Listen  0.0.0.0
+    HTTP_Port    2020
+
+[INPUT]
+    Name               ssh_tailer          # plugin name (must match FLBPluginRegister)
+    Tag                ssh_logs            # tag for routing messages (e.g., remote.logs)
+    
+    # ===== Connection Settings =====
+    address            192.168.1.100       # SSH server IP or hostname (required)
+    ssh_port           22                  # SSH port (default: 22)
+    username           loguser             # SSH username for authentication (required)
+    password                               # SSH password (not recommended, use key_file instead)
+    key_file           /etc/keys/id_rsa   # path to private SSH key (recommended)
+    known_hosts        /etc/ssh/known_hosts # path to known_hosts file for security
+    connect_timeout    10.0                # SSH connection timeout in seconds (default: 10.0)
+    keepalive_secs     30                  # SSH keepalive interval in seconds (default: 30)
+    max_reconnect_sec  60                  # maximum reconnection backoff in seconds (default: 60)
+    
+    # ===== File Monitoring =====
+    # Single file (legacy mode):
+    remote_path        /var/log/app.log    # full path to remote log file
+    
+    # OR Multiple files with glob patterns (new!):
+    # remote_paths       /var/log/app*.log,/var/log/nginx/*.log,/var/log/syslog
+    
+    # ===== State Persistence =====
+    # For single file (legacy):
+    # state_file         /var/lib/fluent-bit/app.offset
+    
+    # For multi-file mode (recommended):
+    state_dir          /var/lib/fluent-bit/ssh-tailer  # directory for per-file state files
+    start_position     tail                # start from 'tail' (end) or 'head' (beginning)
+    
+    # ===== Connection Pooling (New!) =====
+    # Recommended for monitoring 10+ files for better performance
+    pool_enabled       false               # enable SSH connection pooling (default: false)
+    pool_max_conns     5                   # maximum connections in pool (default: 5)
+    pool_idle_timeout  300.0               # idle connection timeout in seconds (default: 300)
+    
+    # ===== Inotify File Watching (New!) =====
+    # Requires inotify-tools installed on remote server
+    # Provides real-time file change detection instead of polling
+    use_inotify        false               # enable inotify watching (default: false)
+    
+    # ===== Performance Tuning =====
+    poll_interval      1.0                 # check for new content every N seconds (default: 1.0)
+    read_chunk         65536               # read data in chunks of N bytes (default: 64KB)
+    encoding           utf-8               # text encoding for log files (default: utf-8)
+
+# ===== Configuration Examples =====
+
+# Example 1: Single file with basic settings
+# [INPUT]
+#     Name            ssh_tailer
+#     address         server.example.com
+#     username        loguser
+#     key_file        /etc/keys/id_rsa
+#     remote_path     /var/log/app.log
+#     state_dir       /var/lib/fluent-bit/state
+
+# Example 2: Multiple files with glob patterns
+# [INPUT]
+#     Name            ssh_tailer
+#     address         server.example.com
+#     username        loguser
+#     key_file        /etc/keys/id_rsa
+#     remote_paths    /var/log/app*.log,/var/log/nginx/*.log,/var/log/syslog
+#     state_dir       /var/lib/fluent-bit/ssh-tailer
+
+# Example 3: With connection pooling (for 10+ files)
+# [INPUT]
+#     Name               ssh_tailer
+#     address            server.example.com
+#     username           loguser
+#     key_file           /etc/keys/id_rsa
+#     remote_paths       /var/log/*.log
+#     state_dir          /var/lib/fluent-bit/state
+#     pool_enabled       true
+#     pool_max_conns     10
+#     pool_idle_timeout  300.0
+
+# Example 4: With inotify for real-time monitoring
+# [INPUT]
+#     Name            ssh_tailer
+#     address         server.example.com
+#     username        loguser
+#     key_file        /etc/keys/id_rsa
+#     remote_paths    /var/log/app.log,/var/log/nginx/access.log
+#     state_dir       /var/lib/fluent-bit/state
+#     use_inotify     true
+#     poll_interval   5.0
+
+# Example 5: Production configuration with all features
+# [INPUT]
+#     Name                ssh_tailer
+#     Tag                 production_logs
+#     
+#     # Connection
+#     address             logs.production.com
+#     ssh_port            22
+#     username            log_collector
+#     key_file            /etc/fluent-bit/keys/production_key
+#     known_hosts         /etc/fluent-bit/known_hosts
+#     connect_timeout     15.0
+#     keepalive_secs      30
+#     max_reconnect_sec   120
+#     
+#     # Multi-file monitoring
+#     remote_paths        /var/log/app/*.log,/var/log/nginx/*.log,/var/log/syslog
+#     start_position      tail
+#     state_dir           /var/lib/fluent-bit/production-state
+#     
+#     # Connection pooling
+#     pool_enabled        true
+#     pool_max_conns      10
+#     pool_idle_timeout   300.0
+#     
+#     # Real-time monitoring
+#     use_inotify         true
+#     poll_interval       5.0
+#     
+#     # Performance
+#     read_chunk          262144
+
+# Example 6: Per-file routing to different outputs (requires rewrite_tag filter)
+# [INPUT]
+#     Name            ssh_tailer
+#     Tag             ssh_input
+#     address         server.example.com
+#     username        loguser
+#     key_file        /etc/keys/id_rsa
+#     
+#     # Monitor different log types
+#     remote_paths    /var/log/app.log,/var/log/nginx/access.log,/var/log/nginx/error.log
+#     state_dir       /var/lib/fluent-bit/state
+#     
+#     # Enable per-file tagging (adds 'tag' field to records)
+#     tag_prefix      logs
+#     use_file_path   true
+#
+# # Use rewrite_tag filter to route based on the 'tag' field in records
+# [FILTER]
+#     Name            rewrite_tag
+#     Match           ssh_input
+#     Rule            $tag ^(logs\..+)$ $1 false
+#     Emitter_Name    re_emitted
+#
+# # Route app logs
+# [OUTPUT]
+#     Name    file
+#     Match   logs.var.log.app.log
+#     Path    /output/app
+#     File    app.log
+#
+# # Route nginx access logs
+# [OUTPUT]
+#     Name    file
+#     Match   logs.var.log.nginx.access.log
+#     Path    /output/nginx
+#     File    access.log
+#
+# # Route nginx error logs  
+# [OUTPUT]
+#     Name    file
+#     Match   logs.var.log.nginx.error.log
+#     Path    /output/nginx
+#     File    error.log
+#
+# # Catch all other logs
+# [OUTPUT]
+#     Name    stdout
+#     Match   logs.*
+
+[OUTPUT]
+    Name   stdout
+    Match  *

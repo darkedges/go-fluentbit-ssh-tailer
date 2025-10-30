@@ -1,0 +1,8 @@
+*.h
+*.so
+.idea/
+fluent-bit.conf
+state/
+/demo/id_ed25519
+/demo/id_ed25519.pub
+/demo/state/app.offset

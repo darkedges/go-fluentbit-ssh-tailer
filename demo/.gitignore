@@ -1,0 +1,15 @@
+# SSH Keys
+id_ed25519
+id_ed25519.pub
+
+# State directory
+state/
+
+# Log output directory
+output/
+
+# Source log files (on SSH server)
+logs/
+
+# Docker volumes
+.ssh/
