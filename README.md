@@ -511,6 +511,7 @@ Ensure you're using the `rewrite_tag` filter to route based on the `tag` field:
 ```
 
 If files still not being created, check:
+
 1. The `tag` field appears in stdout output
 2. The `rewrite_tag` filter is configured
 3. The Match patterns match the generated tags exactly
@@ -569,4 +570,4 @@ The plugin remains backward compatible with `Remote_Path` and `State_File`.
 
 ## License
 
-See LICENSE file for details.
+This project is licensed under the MIT License. See the [LICENSE](./LICENSE) file for details.
